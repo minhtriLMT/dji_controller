@@ -12,5 +12,12 @@ public final class CloudConfig {
     /** Ảnh chụp trong lúc bay tự động (WP) được đẩy ngay vào thư mục riêng này. */
     public static final String WP_FOLDER = FOLDER + "/wp_mission";
 
+    /**
+     * Khoá Admin API (Dashboard -> API Keys) — cần để XÓA dữ liệu trên Cloud (preset unsigned chỉ cho upload).
+     * Đặt trong local.properties: cloudinary.apiKey=... / cloudinary.apiSecret=...
+     */
+    public static final String API_KEY = com.tri.djicontrol.BuildConfig.CLOUDINARY_API_KEY;
+    public static final String API_SECRET = com.tri.djicontrol.BuildConfig.CLOUDINARY_API_SECRET;
+
     private CloudConfig() {}
 }

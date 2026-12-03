@@ -2,6 +2,13 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// Khoá Admin API Cloudinary (để xoá ruộng trên Cloud) đọc từ local.properties — không commit lên git:
+//   cloudinary.apiKey=...
+//   cloudinary.apiSecret=...
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) localPropsFile.withInputStream { localProps.load(it) }
+
 // Chỉ bật Google Services khi đã có app/google-services.json (tải từ Firebase Console),
 // để project vẫn build được khi chưa cấu hình Firebase.
 if (file('google-services.json').exists()) {
@@ -22,6 +29,11 @@ android {
             abiFilters 'armeabi-v7a', 'arm64-v8a'
         }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField "String", "CLOUDINARY_API_KEY", "\"${localProps.getProperty('cloudinary.apiKey', '')}\""
+        buildConfigField "String", "CLOUDINARY_API_SECRET", "\"${localProps.getProperty('cloudinary.apiSecret', '')}\""
+    }
+    buildFeatures {
+        buildConfig true
     }
     packagingOptions {
         doNotStrip "*/*/libdjivideo.so"

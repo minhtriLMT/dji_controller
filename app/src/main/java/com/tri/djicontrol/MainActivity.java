@@ -2945,17 +2945,57 @@ public class MainActivity extends AppCompatActivity implements TextureView.Surfa
                 new AppDialog(this)
                         .setStyle(NoticeStyle.ERROR).setDanger(true).setIcon("🗑")
                         .setTitle("Xóa \"" + f.name + "\"?")
-                        .setMessage("Mảnh ruộng sẽ bị xóa khỏi danh sách trên điện thoại "
-                                + "(dữ liệu đã đẩy lên Cloud vẫn còn).")
-                        .setPositiveButton("XÓA", (x, i) -> {
-                            com.tri.djicontrol.field.SavedFieldStore.delete(this, f.id);
-                            if (f.id.equals(currentFieldId)) currentFieldId = null;
-                            refreshSavedFieldsOnMiniMap();
-                            rerender.run();
-                        })
+                        .setMessage(isFieldOnCloud(f)
+                                ? "Mảnh ruộng sẽ bị xóa khỏi điện thoại VÀ trên Cloud."
+                                : "Mảnh ruộng sẽ bị xóa khỏi danh sách trên điện thoại.")
+                        .setPositiveButton("XÓA", (x, i) -> deleteSavedField(f, rerender))
                         .setNegativeButton("HỦY", null)
                         .show());
         return row;
+    }
+
+    /** Ruộng đã từng được đẩy lên Cloud chưa (có bản GeoJSON cần xóa). */
+    private static boolean isFieldOnCloud(com.tri.djicontrol.field.SavedFieldStore.SavedField f) {
+        return f.cloudUrl != null || f.cloudSyncedAt > 0;
+    }
+
+    /** Xóa ruộng: nếu đã lên Cloud thì xóa trên Cloud trước, thành công mới xóa trên máy. */
+    private void deleteSavedField(com.tri.djicontrol.field.SavedFieldStore.SavedField f, Runnable rerender) {
+        if (!isFieldOnCloud(f)) {
+            deleteSavedFieldLocal(f, rerender);
+            return;
+        }
+        AppToast.makeText(this, "Đang xóa \"" + f.name + "\" trên Cloud...", Toast.LENGTH_SHORT).show();
+        // Mọi bản GeoJSON của ruộng đều được tag bằng id ruộng (xem uploadField)
+        com.tri.djicontrol.firebase.FirebaseHelper.deleteRawByTag(this, f.id,
+                new com.tri.djicontrol.firebase.FirebaseHelper.DeleteCallback() {
+                    @Override
+                    public void onSuccess(int deletedCount) {
+                        deleteSavedFieldLocal(f, rerender);
+                        AppToast.makeText(MainActivity.this, "Đã xóa \"" + f.name + "\" (cả trên Cloud: "
+                                + deletedCount + " bản)", Toast.LENGTH_SHORT).show();
+                    }
+
+                    @Override
+                    public void onFailure(String message) {
+                        if (isFinishing() || isDestroyed()) return;
+                        new AppDialog(MainActivity.this)
+                                .setStyle(NoticeStyle.ERROR).setDanger(true).setIcon("⚠")
+                                .setTitle("Không xóa được trên Cloud")
+                                .setMessage(message + "\n\nChưa xóa gì cả. Bạn có muốn chỉ xóa trên điện thoại "
+                                        + "(dữ liệu trên Cloud vẫn còn)?")
+                                .setPositiveButton("CHỈ XÓA TRÊN MÁY", (x, i) -> deleteSavedFieldLocal(f, rerender))
+                                .setNegativeButton("HỦY", null)
+                                .show();
+                    }
+                });
+    }
+
+    private void deleteSavedFieldLocal(com.tri.djicontrol.field.SavedFieldStore.SavedField f, Runnable rerender) {
+        com.tri.djicontrol.field.SavedFieldStore.delete(this, f.id);
+        if (f.id.equals(currentFieldId)) currentFieldId = null;
+        refreshSavedFieldsOnMiniMap();
+        rerender.run();
     }
 
     // =========================================================

@@ -151,6 +151,56 @@ public class FirebaseHelper {
         }, "cloud-upload-json").start();
     }
 
+    public interface DeleteCallback {
+        void onSuccess(int deletedCount);
+        void onFailure(String message);
+    }
+
+    /** Đã điền API key/secret (cần cho thao tác xóa) chưa. */
+    public static boolean canDelete() {
+        return CloudConfig.API_KEY != null && !CloudConfig.API_KEY.isEmpty()
+                && CloudConfig.API_SECRET != null && !CloudConfig.API_SECRET.isEmpty();
+    }
+
+    /**
+     * Xóa MỌI file dữ liệu (resource_type = raw, vd các bản GeoJSON của 1 ruộng) mang tag này trên Cloudinary.
+     * Dùng Admin API (Basic auth API key/secret); chỉ đụng tới file raw nên ảnh/video cùng tag không bị xóa.
+     */
+    public static void deleteRawByTag(Context context, String tag, DeleteCallback callback) {
+        Handler main = new Handler(Looper.getMainLooper());
+        if (!isConfigured(context)) {
+            main.post(() -> callback.onFailure("Chưa điền CLOUD_NAME trong CloudConfig.java"));
+            return;
+        }
+        if (!canDelete()) {
+            main.post(() -> callback.onFailure("Chưa có cloudinary.apiKey / cloudinary.apiSecret trong local.properties"));
+            return;
+        }
+        new Thread(() -> {
+            try {
+                String url = "https://api.cloudinary.com/v1_1/" + CloudConfig.CLOUD_NAME
+                        + "/resources/raw/tags/" + java.net.URLEncoder.encode(tag, "UTF-8")
+                        + "?invalidate=true";
+                String auth = okhttp3.Credentials.basic(CloudConfig.API_KEY, CloudConfig.API_SECRET);
+                int total = 0;
+                // Mỗi lần gọi xóa tối đa 1000 file; "partial" = còn sót -> gọi tiếp
+                for (int round = 0; round < 10; round++) {
+                    String resp = executeWithRetry(new Request.Builder().url(url)
+                            .header("Authorization", auth).delete().build());
+                    JSONObject json = new JSONObject(resp);
+                    JSONObject deleted = json.optJSONObject("deleted");
+                    if (deleted != null) total += deleted.length();
+                    if (!json.optBoolean("partial", false)) break;
+                }
+                int count = total;
+                main.post(() -> callback.onSuccess(count));
+            } catch (Exception e) {
+                String msg = e.getMessage() != null ? e.getMessage() : e.toString();
+                main.post(() -> callback.onFailure(msg));
+            }
+        }, "cloud-delete").start();
+    }
+
     private interface Progress {
         void update(int percent, long done, long total);
     }
@@ -239,6 +289,10 @@ public class FirebaseHelper {
         }
         if (e.contains("file size too large")) {
             return "File vượt giới hạn gói miễn phí Cloudinary (ảnh 10MB, video 100MB)";
+        }
+        if (code == 401 && (e.contains("api_key") || e.contains("api key") || e.contains("api_secret")
+                || e.contains("signature") || e.contains("credentials"))) {
+            return "API key / API secret Cloudinary sai (" + err + ")";
         }
         if (code == 401 || e.contains("cloud_name") || e.contains("unknown api")) {
             return "Cloud name sai (" + err + ")";
